@@ -27,9 +27,13 @@ public class CabinRepository {
         return store.values().stream().sorted(Comparator.comparing(Cabin::getId)).toList();
     }
 
-    public Optional<Cabin> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+    public Optional<Cabin> findById(Long id) {
+        return Optional.ofNullable(store.get(id));
+    }
 
-    public boolean existsById(Long id) { return store.containsKey(id); }
+    public boolean existsById(Long id) {
+        return store.containsKey(id);
+    }
 
     public Cabin save(Cabin cabin) {
         Long id = cabin.getId() != null ? cabin.getId() : sequence.incrementAndGet();
@@ -38,5 +42,7 @@ public class CabinRepository {
         return saved;
     }
 
-    public void deleteById(Long id) { store.remove(id); }
+    public void deleteById(Long id) {
+        store.remove(id);
+    }
 }

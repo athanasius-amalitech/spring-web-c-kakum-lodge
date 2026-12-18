@@ -18,8 +18,10 @@ public class BookingRepository {
     private final AtomicLong sequence = new AtomicLong();
 
     public BookingRepository() {
-        save(new Booking(null, 2L, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 3, "Efua Sarpong", "0246677889"));
-        save(new Booking(null, 1L, LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 29), 2, "Kwame Owusu", "0201234567"));
+        save(new Booking(null, 2L, LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 23), 3,
+                "Efua Sarpong", "0246677889"));
+        save(new Booking(null, 1L, LocalDate.of(2026, 12, 27), LocalDate.of(2026, 12, 29), 2,
+                "Kwame Owusu", "0201234567"));
     }
 
     public List<Booking> findAll() {
@@ -30,7 +32,9 @@ public class BookingRepository {
         return findAll().stream().filter(b -> b.getCabinId().equals(cabinId)).toList();
     }
 
-    public Optional<Booking> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+    public Optional<Booking> findById(Long id) {
+        return Optional.ofNullable(store.get(id));
+    }
 
     public Booking save(Booking booking) {
         Long id = booking.getId() != null ? booking.getId() : sequence.incrementAndGet();
@@ -41,5 +45,7 @@ public class BookingRepository {
         return saved;
     }
 
-    public void deleteById(Long id) { store.remove(id); }
+    public void deleteById(Long id) {
+        store.remove(id);
+    }
 }
