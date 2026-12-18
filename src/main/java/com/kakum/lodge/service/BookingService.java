@@ -4,6 +4,7 @@ import com.kakum.lodge.dto.BookCabinRequest;
 import com.kakum.lodge.dto.BookingEventResponse;
 import com.kakum.lodge.dto.BookingRequest;
 import com.kakum.lodge.dto.BookingResponse;
+import com.kakum.lodge.dto.PatchBookingRequest;
 import com.kakum.lodge.dto.PriceResponse;
 import com.kakum.lodge.exception.BadRequestException;
 import com.kakum.lodge.exception.BookingOverlapException;
@@ -27,6 +28,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+
+import static java.util.Objects.requireNonNullElse;
 
 @Service
 public class BookingService {
@@ -87,17 +90,14 @@ public class BookingService {
 
     public BookingResponse update(Long id, BookingRequest request) {
         synchronized (bookingLock) {
+            return toResponse(change(find(id), request));
+        }
+    }
+
+    public BookingResponse patch(Long id, PatchBookingRequest patch) {
+        synchronized (bookingLock) {
             Booking existing = find(id);
-            Cabin cabin = findCabin(request.cabinId());
-            checkDates(request);
-            checkBookingOverlap(id, request);
-            List<NightlyRate> rates = pricer.price(cabin, request.checkIn(), request.checkOut(),
-                    agreedRatesKeptBy(existing, request));
-            Booking saved = bookings.save(new Booking(id, request.cabinId(), request.checkIn(),
-                    request.checkOut(), request.guests(), request.guestName(), request.phone(),
-                    rates));
-            record(BookingEventType.CHANGED, saved);
-            return toResponse(saved);
+            return toResponse(change(existing, merge(existing, patch)));
         }
     }
 
@@ -127,6 +127,29 @@ public class BookingService {
                 request.checkOut(), request.guests(), request.guestName(), request.phone(), rates));
         record(BookingEventType.CREATED, saved);
         return saved;
+    }
+
+    private Booking change(Booking existing, BookingRequest request) {
+        Cabin cabin = findCabin(request.cabinId());
+        checkDates(request);
+        checkBookingOverlap(existing.getId(), request);
+        List<NightlyRate> rates = pricer.price(cabin, request.checkIn(), request.checkOut(),
+                agreedRatesKeptBy(existing, request));
+        Booking saved = bookings.save(new Booking(existing.getId(), request.cabinId(),
+                request.checkIn(), request.checkOut(), request.guests(), request.guestName(),
+                request.phone(), rates));
+        record(BookingEventType.CHANGED, saved);
+        return saved;
+    }
+
+    private static BookingRequest merge(Booking existing, PatchBookingRequest patch) {
+        return new BookingRequest(
+                requireNonNullElse(patch.cabinId(), existing.getCabinId()),
+                requireNonNullElse(patch.checkIn(), existing.getCheckIn()),
+                requireNonNullElse(patch.checkOut(), existing.getCheckOut()),
+                requireNonNullElse(patch.guests(), existing.getGuests()),
+                requireNonNullElse(patch.guestName(), existing.getGuestName()),
+                requireNonNullElse(patch.phone(), existing.getPhone()));
     }
 
     private static List<NightlyRate> agreedRatesKeptBy(Booking existing, BookingRequest request) {

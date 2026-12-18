@@ -3,6 +3,7 @@ package com.kakum.lodge.controller;
 import com.kakum.lodge.dto.BookingEventResponse;
 import com.kakum.lodge.dto.BookingRequest;
 import com.kakum.lodge.dto.BookingResponse;
+import com.kakum.lodge.dto.PatchBookingRequest;
 import com.kakum.lodge.service.BookingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -13,9 +14,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,6 +32,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 @RestController
 @RequestMapping("/api/bookings")
 public class BookingController {
+
+    private static final String MERGE_PATCH_JSON = "application/merge-patch+json";
 
     private final BookingService service;
 
@@ -92,6 +97,21 @@ public class BookingController {
     public BookingResponse update(@PathVariable Long id,
             @Valid @RequestBody BookingRequest request) {
         return service.update(id, request);
+    }
+
+    @Operation(summary = "Change part of a booking",
+            description = "Send only the fields to change, as a JSON merge patch. A field left "
+                    + "out, or sent as null, keeps its current value. The same rules as PUT "
+                    + "apply to the result: dates, overlap, and agreed rates kept.")
+    @ApiResponse(responseCode = "200", description = "The changed booking")
+    @ApiResponse(responseCode = "400", description = "Invalid field, or check-out not after "
+            + "check-in once the change is applied")
+    @ApiResponse(responseCode = "404", description = "Unknown booking or cabin")
+    @ApiResponse(responseCode = "409", description = "The new dates overlap another booking")
+    @PatchMapping(value = "/{id}", consumes = {MERGE_PATCH_JSON, MediaType.APPLICATION_JSON_VALUE})
+    public BookingResponse patch(@PathVariable Long id,
+            @Valid @RequestBody PatchBookingRequest patch) {
+        return service.patch(id, patch);
     }
 
     @Operation(summary = "Cancel a booking", description = "Its history is kept.")
