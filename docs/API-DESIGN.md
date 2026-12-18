@@ -1,6 +1,6 @@
 # Kakum Lodge: Book a Cabin API Design
 
-**Status:** $\color{darkgoldenrod}\textsf{Draft}$ Nothing is built yet.
+**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule and idempotent booking are built. History, pricing and the calendar are not.
 
 ## The problem
 
@@ -42,9 +42,18 @@ The request body alone cannot tell a retry from a new booking: both look the sam
 client knows it is retrying, so the client names the attempt. The app generates an idempotency
 key (a UUID) per booking attempt and sends the same key on every retry.
 
-The server stores `key → (request, bookingId)` for each key that produced a booking. The
-stored request tells a true retry (same request) from an app bug (different request). The
-booking id rebuilds the original 201 and its `Location` header.
+The server stores `key → (fingerprint, booking snapshot, savedAt)` for each key that produced
+a booking.
+
+- **The fingerprint** is a SHA-256 hash of the cabin id from the path plus every body field,
+  joined in a fixed order. One comparison tells a true retry (same hash) from an app bug
+  (different hash). It hashes the parsed request, not the raw JSON, so a retry with fields in
+  another order or other spacing still matches. It lists fields explicitly rather than using
+  `toString()`, so a later change to logging cannot quietly drop a field from the check.
+- **The booking snapshot** replays the original 201 and its `Location`, even if the booking
+  was changed since.
+- **Limit:** a `|` inside a name could in theory make two requests hash alike. Accepted for a
+  lodge; prefixing each field with its length would remove it.
 
 ```mermaid
 flowchart TD
@@ -145,7 +154,8 @@ endpoint shows the booked nights and each free night's price up front.
 - **Trade-off:** it is a snapshot, so someone can book in between. The 409 stays as the real
   guarantee: the calendar only makes it rare.
 
-## Open questions
+## Missing or blank key
 
-- **What body does a missing `Idempotency-Key` get?** The global handler does not catch
-  Spring's missing-header exception yet, so the 400 may not use `ApiError`.
+Spring throws `MissingRequestHeaderException` before the controller runs (found in the log
+line `Resolved [...]`). The global handler maps it to a 400 in the usual `ApiError` shape,
+with `fields: {"Idempotency-Key": "is required"}`. A blank key is a 400 from the service.
