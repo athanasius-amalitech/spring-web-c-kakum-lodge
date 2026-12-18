@@ -2,10 +2,12 @@ package com.kakum.lodge.web;
 
 import com.kakum.lodge.exception.BadRequestException;
 import com.kakum.lodge.exception.BookingOverlapException;
+import com.kakum.lodge.exception.IdempotencyKeyReusedException;
 import com.kakum.lodge.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -38,6 +40,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BookingOverlapException.class)
     public ResponseEntity<ApiError> overlap(BookingOverlapException ex) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
+    }
+
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ApiError> keyReused(IdempotencyKeyReusedException ex) {
+        return build(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), Map.of());
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiError> missingHeader(MissingRequestHeaderException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Missing required header",
+                Map.of(ex.getHeaderName(), "is required"));
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, Map<String, String> fields) {
