@@ -1,15 +1,20 @@
 # Kakum Lodge: Cabins API
 
-Starter repository for the **Spring Web Fundamentals** applied lab. Read the lab
-brief alongside this repository; it explains the business, what you must deliver,
-and how your work is assessed.
+The lodge can now take a booking safely over a bad connection. A retried request never
+creates a second booking, overlapping dates get a clear 409, and every booking keeps a
+history that survives cancellation. Prices are stored night by night, so seasonal pricing
+can be added later without touching booking code.
 
-## What this is
+All endpoints the front desk used before still work, and the 14 original tests still pass.
 
-The working, layered Spring Boot API (Spring Boot 4.1, JDK 21) that Kakum Lodge's front
-desk uses today to list cabins and manage bookings: controller, service and repository
-layers, request and response DTOs with validation, and a global error handler. It stores
-data in memory.
+## Documents
+
+| Document | What it covers |
+| --- | --- |
+| [API design note](docs/API-DESIGN.md) | Resource model, URIs, verbs, status codes and the exact retry behaviour |
+| [Design rationale](docs/DESIGN-RATIONALE.md) | Why each choice was made, and how the design takes on seasonal pricing |
+| [Test note](docs/TEST-NOTE.md) | What the tests cover and what they do not |
+| OpenAPI spec | Served live at `/v3/api-docs`, with Swagger UI at `/swagger-ui.html` |
 
 ## Running it
 
@@ -17,12 +22,41 @@ Needs JDK 21 and Maven.
 
 ```bash
 mvn spring-boot:run      # starts the API on http://localhost:8080
-mvn test                 # runs the existing tests
+mvn test                 # runs all 77 tests
 ```
 
-The API description is at `http://localhost:8080/swagger-ui.html`.
+Data is kept in memory, so a restart resets it to the seeded cabins and bookings.
 
-## The endpoints today
+## New endpoints
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/api/cabins/{cabinId}/bookings` | Book a cabin. Needs an `Idempotency-Key` header, so a retry is safe |
+| GET | `/api/bookings/{id}/history` | Every event for a booking, even after it is cancelled |
+| GET | `/api/cabins/{cabinId}/availability?from=&to=` | Free and booked nights, with the rate of each free night |
+
+### Book a cabin
+
+```http
+POST /api/cabins/2/bookings
+Idempotency-Key: 6f1c2a9e-4b7d-4e0a-9c3f-2d8b1a7e5c40
+Content-Type: application/json
+
+{"checkIn":"2027-02-01","checkOut":"2027-02-03","guests":2,
+ "guestName":"Ama Mensah","phone":"0241112233"}
+```
+
+The app makes one key per booking attempt and sends the same key on every retry.
+
+| Result | When |
+| --- | --- |
+| 201 with `Location: /api/bookings/{id}` | Booked. A retry with the same key and body gets the same 201 back |
+| 400 | Missing or blank key, invalid field, check-out not after check-in, or too many guests |
+| 404 | Unknown cabin |
+| 409 | The dates overlap another booking. The key is not used up |
+| 422 | The key was already used for a different request |
+
+## Existing endpoints
 
 | Method | Path | What it does |
 | --- | --- | --- |
@@ -37,9 +71,25 @@ The API description is at `http://localhost:8080/swagger-ui.html`.
 | PUT | `/api/bookings/{id}` | Change a booking |
 | DELETE | `/api/bookings/{id}` | Cancel a booking |
 
-The front desk depends on these endpoints, and the existing tests describe how they
-behave today. Both must still hold when you are done.
+Their paths, request bodies and success codes are unchanged. Four things changed on purpose,
+and each is explained in the [design rationale](docs/DESIGN-RATIONALE.md#changes-to-existing-endpoints):
 
-## What to hand in
+1. POST and PUT on bookings now refuse overlapping dates with a 409.
+2. Booking responses gain a `price` field.
+3. A malformed or missing parameter now returns the usual `ApiError` body.
+4. Every change to a booking is now recorded in its history.
 
-See the lab brief. You will talk through your work in a live review.
+## Code layout
+
+The code keeps the starter's layers. Controllers handle HTTP only. Every business rule, such
+as overlap, retry safety, pricing and history, lives in the service layer.
+
+| Package | Holds |
+| --- | --- |
+| `controller` | HTTP endpoints and OpenAPI annotations |
+| `service` | Business rules: `BookingService`, `AvailabilityService`, `StayPricer`, `PricingPolicy` |
+| `repository` | In-memory stores for cabins, bookings, idempotency keys and booking events |
+| `model` | Domain objects. They never leave the service layer |
+| `dto` | Request and response records, with Bean Validation |
+| `web` | `GlobalExceptionHandler`, which gives every error the same `ApiError` body |
+| `config` | The clock and the OpenAPI setup |
