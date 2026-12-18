@@ -11,22 +11,22 @@ final class RequestFingerprint {
     private RequestFingerprint() {
     }
 
-    static String of(Long cabinId, BookCabinRequest r) {
+    static String of(Long cabinId, BookCabinRequest request) {
         String canonical = String.join("|",
                 String.valueOf(cabinId),
-                r.checkIn().toString(),
-                r.checkOut().toString(),
-                String.valueOf(r.guests()),
-                r.guestName(),
-                r.phone());
+                request.checkIn().toString(),
+                request.checkOut().toString(),
+                String.valueOf(request.guests()),
+                request.guestName(),
+                request.phone());
         return HexFormat.of().formatHex(sha256(canonical.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static byte[] sha256(byte[] input) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(input);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Every JVM must support SHA-256", e);
+        } catch (NoSuchAlgorithmException cause) {
+            throw new IllegalStateException("Every JVM must support SHA-256", cause);
         }
     }
 }

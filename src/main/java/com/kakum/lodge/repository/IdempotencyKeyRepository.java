@@ -30,7 +30,7 @@ public class IdempotencyKeyRepository {
         store.put(key, new IdempotencyRecord(fingerprint, booking, clock.instant()));
     }
 
-    private boolean isExpired(IdempotencyRecord r) {
-        return r.savedAt().plus(RETENTION).isBefore(clock.instant());
+    private boolean isExpired(IdempotencyRecord entry) {
+        return entry.savedAt().plus(RETENTION).isBefore(clock.instant());
     }
 }

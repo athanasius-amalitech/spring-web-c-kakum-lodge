@@ -60,41 +60,42 @@ public class BookingService {
         return toResponse(find(id));
     }
 
-    public BookingResponse create(BookingRequest r) {
+    public BookingResponse create(BookingRequest request) {
         synchronized (bookingLock) {
-            return toResponse(insert(r));
+            return toResponse(insert(request));
         }
     }
 
-    public BookingResponse book(Long cabinId, String idempotencyKey, BookCabinRequest r) {
+    public BookingResponse book(Long cabinId, String idempotencyKey, BookCabinRequest request) {
         if (idempotencyKey.isBlank()) {
             throw new BadRequestException("Idempotency-Key must not be blank");
         }
-        String fingerprint = RequestFingerprint.of(cabinId, r);
+        String fingerprint = RequestFingerprint.of(cabinId, request);
 
         synchronized (bookingLock) {
             Optional<IdempotencyRecord> previous = idempotencyKeys.find(idempotencyKey);
             if (previous.isPresent()) {
                 return replay(previous.get(), fingerprint);
             }
-            checkCapacity(cabinId, r.guests());
-            Booking saved = insert(new BookingRequest(cabinId, r.checkIn(), r.checkOut(),
-                    r.guests(), r.guestName(), r.phone()));
+            checkCapacity(cabinId, request.guests());
+            Booking saved = insert(new BookingRequest(cabinId, request.checkIn(),
+                    request.checkOut(), request.guests(), request.guestName(), request.phone()));
             idempotencyKeys.save(idempotencyKey, fingerprint, saved);
             return toResponse(saved);
         }
     }
 
-    public BookingResponse update(Long id, BookingRequest r) {
+    public BookingResponse update(Long id, BookingRequest request) {
         synchronized (bookingLock) {
             Booking existing = find(id);
-            Cabin cabin = findCabin(r.cabinId());
-            checkDates(r);
-            checkBookingOverlap(id, r);
-            List<NightlyRate> rates = pricer.price(cabin, r.checkIn(), r.checkOut(),
-                    agreedRatesKeptBy(existing, r));
-            Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
-                    r.guests(), r.guestName(), r.phone(), rates));
+            Cabin cabin = findCabin(request.cabinId());
+            checkDates(request);
+            checkBookingOverlap(id, request);
+            List<NightlyRate> rates = pricer.price(cabin, request.checkIn(), request.checkOut(),
+                    agreedRatesKeptBy(existing, request));
+            Booking saved = bookings.save(new Booking(id, request.cabinId(), request.checkIn(),
+                    request.checkOut(), request.guests(), request.guestName(), request.phone(),
+                    rates));
             record(BookingEventType.CHANGED, saved);
             return toResponse(saved);
         }
@@ -116,19 +117,20 @@ public class BookingService {
         return found.stream().map(BookingService::toEventResponse).toList();
     }
 
-    private Booking insert(BookingRequest r) {
-        Cabin cabin = findCabin(r.cabinId());
-        checkDates(r);
-        checkBookingOverlap(null, r);
-        List<NightlyRate> rates = pricer.price(cabin, r.checkIn(), r.checkOut(), List.of());
-        Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
-                r.guests(), r.guestName(), r.phone(), rates));
+    private Booking insert(BookingRequest request) {
+        Cabin cabin = findCabin(request.cabinId());
+        checkDates(request);
+        checkBookingOverlap(null, request);
+        List<NightlyRate> rates = pricer.price(cabin, request.checkIn(), request.checkOut(),
+                List.of());
+        Booking saved = bookings.save(new Booking(null, request.cabinId(), request.checkIn(),
+                request.checkOut(), request.guests(), request.guestName(), request.phone(), rates));
         record(BookingEventType.CREATED, saved);
         return saved;
     }
 
-    private static List<NightlyRate> agreedRatesKeptBy(Booking existing, BookingRequest r) {
-        return existing.getCabinId().equals(r.cabinId()) ? existing.getRates() : List.of();
+    private static List<NightlyRate> agreedRatesKeptBy(Booking existing, BookingRequest request) {
+        return existing.getCabinId().equals(request.cabinId()) ? existing.getRates() : List.of();
     }
 
     private void record(BookingEventType type, Booking snapshot) {
@@ -156,8 +158,8 @@ public class BookingService {
                 .orElseThrow(() -> new NotFoundException("Cabin " + cabinId + " not found"));
     }
 
-    private void checkDates(BookingRequest r) {
-        if (!r.checkOut().isAfter(r.checkIn())) {
+    private void checkDates(BookingRequest request) {
+        if (!request.checkOut().isAfter(request.checkIn())) {
             throw new BadRequestException("Check-out must be after check-in");
         }
     }
@@ -187,22 +189,24 @@ public class BookingService {
                 .orElseThrow(() -> new NotFoundException("Booking " + id + " not found"));
     }
 
-    private static BookingEventResponse toEventResponse(BookingEvent e) {
-        return new BookingEventResponse(e.type(), e.occurredAt(), toResponse(e.snapshot()));
+    private static BookingEventResponse toEventResponse(BookingEvent event) {
+        return new BookingEventResponse(event.type(), event.occurredAt(),
+                toResponse(event.snapshot()));
     }
 
-    static BookingResponse toResponse(Booking b) {
-        return new BookingResponse(b.getId(), b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone(), toPriceResponse(b));
+    static BookingResponse toResponse(Booking booking) {
+        return new BookingResponse(booking.getId(), booking.getCabinId(), booking.getCheckIn(),
+                booking.getCheckOut(), booking.getGuests(), booking.getGuestName(),
+                booking.getPhone(), toPriceResponse(booking));
     }
 
-    private static PriceResponse toPriceResponse(Booking b) {
-        if (!b.isPriced()) {
+    private static PriceResponse toPriceResponse(Booking booking) {
+        if (!booking.isPriced()) {
             return null;
         }
-        List<PriceResponse.Night> nights = b.getRates().stream()
-                .map(r -> new PriceResponse.Night(r.night(), r.rate()))
+        List<PriceResponse.Night> nights = booking.getRates().stream()
+                .map(rate -> new PriceResponse.Night(rate.night(), rate.rate()))
                 .toList();
-        return new PriceResponse(nights, b.total());
+        return new PriceResponse(nights, booking.total());
     }
 }

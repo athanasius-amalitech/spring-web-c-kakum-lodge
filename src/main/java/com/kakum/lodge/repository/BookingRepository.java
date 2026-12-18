@@ -32,10 +32,11 @@ public class BookingRepository {
 
     public Optional<Booking> findById(Long id) { return Optional.ofNullable(store.get(id)); }
 
-    public Booking save(Booking b) {
-        Long id = b.getId() != null ? b.getId() : sequence.incrementAndGet();
-        Booking saved = new Booking(id, b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone(), b.getRates());
+    public Booking save(Booking booking) {
+        Long id = booking.getId() != null ? booking.getId() : sequence.incrementAndGet();
+        Booking saved = new Booking(id, booking.getCabinId(), booking.getCheckIn(),
+                booking.getCheckOut(), booking.getGuests(), booking.getGuestName(),
+                booking.getPhone(), booking.getRates());
         store.put(id, saved);
         return saved;
     }
