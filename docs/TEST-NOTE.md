@@ -42,19 +42,9 @@ They failed every time.
 
 ## What is not covered
 
-- **Code coverage is not measured.** There is no coverage tool in the build, so there is no
-  figure for lines or branches tested.
 - **The concurrency tests rely on chance.** They make a race very likely but cannot prove
-  there is none. A pass does not prove the code is race-free.
-- **Several servers.** The lock and key store work in one process only. No test runs two
-  instances, because the app cannot share data between them.
-- **Restarts.** All data, keys and history are in memory and are lost on restart. This is
-  how the starter works, and no test covers persistence.
-- **Key expiry over HTTP.** Expiry is tested on the store with a controlled clock. No API test
-  waits 24 hours or changes the app's clock.
+  there is none.
+- **Key expiry over HTTP.** Expiry is tested on the key store with a controlled clock, not
+  through the API.
 - **Retries of PUT and DELETE.** These have no idempotency key. A retried PUT leaves the same
-  booking, but it adds a second `CHANGED` event to the history. A retried DELETE gets a 404.
-  No test covers these cases.
-- **The OpenAPI spec in full.** The spec tests check the key facts, not every field of every
-  schema.
-- **Load and speed.** No test measures performance.
+  booking but adds a second `CHANGED` event to its history. A retried DELETE gets a 404.
