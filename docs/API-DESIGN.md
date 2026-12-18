@@ -1,6 +1,6 @@
 # Kakum Lodge: Book a Cabin API Design
 
-**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule and idempotent booking are built. History, pricing and the calendar are not.
+**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking and history are built. Pricing and the calendar are not.
 
 ## The problem
 
@@ -110,6 +110,15 @@ every cabin would lose a night between guests.
   you charged me for 4") is settled by reading events, not replaying them. The cost is some
   repeated data, which is small here.
 - **The old POST, PUT and DELETE write to it too,** with no change to their responses.
+- **Events are written inside the booking lock,** right after the change they describe, so
+  their order is the order the changes happened. A refused request (400, 404, 409, 422) and
+  an idempotent retry write nothing.
+- **`GET /api/bookings/{id}/history`** returns the events oldest first: 200 while the booking
+  exists or has any events (a cancelled booking still has its history), 404 only for an id
+  that never existed.
+- **Limit:** the two seeded bookings predate the log, so their history starts empty (200, `[]`)
+  until they change. No `CREATED` event is invented for them.
+- **Price:** the snapshot gains the nightly rates once pricing is built.
 
 ## Ready for seasonal pricing
 
