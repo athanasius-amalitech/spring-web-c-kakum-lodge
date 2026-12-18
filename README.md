@@ -22,7 +22,7 @@ Needs JDK 21 and Maven.
 
 ```bash
 mvn spring-boot:run      # starts the API on http://localhost:8080
-mvn test                 # runs all 95 tests
+mvn test                 # runs all 108 tests
 ```
 
 Data is kept in memory, so a restart resets it to the seeded cabins and bookings.
@@ -52,7 +52,7 @@ The app makes one key per booking attempt and sends the same key on every retry.
 | Result | When |
 | --- | --- |
 | 201 with `Location: /api/bookings/{id}` | Booked. A retry with the same key and body gets the same 201 back |
-| 400 | Missing or blank key, invalid field, check-out not after check-in, or too many guests |
+| 400 | Missing, blank or over-long key, invalid field, check-out not after check-in, or too many guests |
 | 404 | Unknown cabin |
 | 409 | The dates overlap another booking. The key is not used up |
 | 422 | The key was already used for a different request |
@@ -72,7 +72,7 @@ The app makes one key per booking attempt and sends the same key on every retry.
 | PUT | `/api/bookings/{id}` | Change a booking |
 | DELETE | `/api/bookings/{id}` | Cancel a booking |
 
-Their paths, request bodies and success codes are unchanged. Four things changed on purpose,
+Their paths, request bodies and success codes are unchanged. Five things changed on purpose,
 and each is explained in the [design rationale](docs/DESIGN-RATIONALE.md#changes-to-existing-endpoints):
 
 1. POST and PUT on bookings now refuse overlapping dates with a 409.
@@ -80,6 +80,7 @@ and each is explained in the [design rationale](docs/DESIGN-RATIONALE.md#changes
 3. A missing or malformed parameter, or a malformed JSON body, now returns the usual
    `ApiError` body.
 4. Every change to a booking is now recorded in its history.
+5. An unexpected error now returns a 500 in the usual `ApiError` body and is logged.
 
 ## Code layout
 

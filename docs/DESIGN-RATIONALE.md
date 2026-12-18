@@ -47,7 +47,11 @@ Each step is there for a reason:
 - **One lock covers check and save.** `ConcurrentHashMap` makes each read and write safe on
   its own. It does not protect the gap between "check" and "save". Without the lock, two
   requests at the same moment could both see free dates. A test sends eight requests at once
-  and fails when the lock is removed.
+  and fails when the lock is removed. An atomic `putIfAbsent` on the key store would not be
+  enough: the overlap check reads many bookings before one is saved, so the whole step needs
+  the lock.
+- **Keys are at most 64 characters.** A UUID fits with room to spare, and a client cannot
+  fill memory with very long keys.
 - **Keys are kept for 24 hours.** The window is set by how long a client might retry. After
   it, a late retry is treated as new. Its own booking still holds the dates, so it gets a
   409. The answer can mislead, but a second booking is still impossible.
@@ -67,12 +71,15 @@ Each step is there for a reason:
 | 201 | A booking was made, or a retry of one | A new resource exists. `Location` points to where it can be fetched, `/api/bookings/{id}`, not where it was created |
 | 200 | Reads, history, the calendar, PUT and PATCH | Nothing new was created |
 | 204 | DELETE | Done, with nothing to return |
-| 400 | Missing key, invalid field, bad dates, too many guests | The request itself is wrong. `fields` names the bad field where there is one |
+| 400 | Missing or over-long key, invalid field, bad dates, too many guests | The request itself is wrong. `fields` names the bad field where there is one |
 | 404 | Unknown cabin or booking | The resource in the path does not exist |
 | 409 | The dates overlap another booking | The request is valid but clashes with the current state. The guest can fix it by picking other dates |
 | 422 | Key reused for a different request | The body is valid, so it is not a 400. A 409 would wrongly say "pick other dates". The IETF draft for the `Idempotency-Key` header also uses 422 |
 
-Every error uses the same `ApiError` body. A client needs only one error parser.
+Every error uses the same `ApiError` body. A client needs only one error parser. Each handled
+error is logged, so a disputed booking or a 409 can be traced in the logs. An unexpected
+error is logged with its stack trace and returns a 500 in the same body, without the
+internal message.
 
 ## 3. Taking on seasonal pricing without a rewrite
 
@@ -139,7 +146,7 @@ It helps the business and its clients in three ways:
 
 ## Changes to existing endpoints
 
-The brief asks that existing endpoints keep working. Four changes were made on purpose. None
+The brief asks that existing endpoints keep working. Five changes were made on purpose. None
 changes a path, a request body or a success code, and the 14 original tests still pass.
 
 1. **POST and PUT on `/api/bookings` refuse overlapping dates with a 409.** Double booking was
@@ -153,3 +160,5 @@ changes a path, a request body or a success code, and the 14 original tests stil
    field is known, `fields` names it. This makes errors consistent and gives the field-level
    detail the brief asks for.
 4. **POST, PUT and DELETE now write to the booking history.** Their responses do not change.
+5. **An unexpected error returns a 500 in the usual `ApiError` body.** Before, Spring's own
+   body was returned. Spring's own errors, such as a 405, keep their status and headers.

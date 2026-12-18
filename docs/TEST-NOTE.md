@@ -1,6 +1,6 @@
 # Test note
 
-There are 95 tests and all of them pass. The 14 original tests are unchanged and still pass.
+There are 108 tests and all of them pass. The 14 original tests are unchanged and still pass.
 Run them with `mvn test`.
 
 Most tests call the API through MockMvc, so each one checks a status code and a body the way
@@ -13,15 +13,16 @@ so each one starts from the seeded data and no test depends on another.
 | --- | --- | --- | --- |
 | Original contract | `BookingApiTest`, `CabinApiTest` | 14 | The front desk's endpoints behave as before |
 | Overlap rule | `BookingOverlapTest` | 10 | All five ways two stays can clash give a 409, back-to-back stays are allowed, and an update does not clash with itself |
-| Retry-safe booking | `CabinBookingApiTest` | 13 | Happy path, every error path, and the retry tests below |
-| Fingerprint | `RequestFingerprintTest` | 2 | The same data gives the same hash, and every field changes it |
-| Key expiry | `IdempotencyKeyRepositoryTest` | 2 | A key is kept for 24 hours and forgotten after |
+| Retry-safe booking | `CabinBookingApiTest` | 17 | Happy path, every error path including the key length and phone format, and the retry tests below |
+| Fingerprint | `RequestFingerprintTest` | 7 | The same data gives the same hash, and each field changes it, one test per field |
+| Key expiry | `IdempotencyKeyRepositoryTest` | 4 | A key is kept for 24 hours and forgotten after, and expired keys are swept at most once an hour |
 | History | `BookingHistoryApiTest` | 8 | Each action records the right event, history survives cancellation, and a refused request or a retry records nothing |
 | Partial updates | `BookingPatchApiTest` | 14 | Only the fields sent change, null and empty patches keep values, and PATCH follows the same date, overlap, pricing and history rules as PUT |
 | Pricing | `PricingApiTest`, `StayPricerTest` | 10 | Per-night prices, agreed rates kept after a rate change, and repricing on a cabin move |
 | Seasonal pricing | `SeasonalPricingApiTest` | 2 | A new `PricingPolicy` changes prices with no booking code changed |
 | Availability calendar | `AvailabilityApiTest` | 11 | Booked and free nights, no guest details, the 90-night limit, and every error path |
 | Malformed bodies | `MalformedBodyApiTest` | 3 | A wrong type or an impossible date names the field, and broken JSON gets the usual `ApiError` body |
+| Unexpected errors | `UnexpectedErrorApiTest` | 2 | An unexpected error is a 500 in the usual `ApiError` body without its internal message, and Spring's own errors keep their status |
 | OpenAPI spec | `OpenApiSpecTest` | 6 | The spec lists every outcome of the retry-safe booking, documents PATCH, and every error uses `ApiError` |
 
 ### The retry-safety tests

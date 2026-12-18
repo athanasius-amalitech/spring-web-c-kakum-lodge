@@ -16,6 +16,8 @@
 | PATCH | `/api/bookings/{id}` | Change only some fields of a booking |
 
 - **Request:** `checkIn`, `checkOut`, `guests`, `guestName`, `phone`. The cabin comes from the path.
+  `phone` must be 7 to 20 digits or spaces, with an optional leading `+`, so free text cannot
+  be stored and echoed back to other clients.
 - **Response:** today's booking fields plus `price`: each night's rate and the total. Adding a
   field is backward compatible, so the old endpoints return it too. No `status` field: a
   booking that exists is always confirmed, and a cancellation lives in its history.
@@ -28,7 +30,7 @@
 |---|---|
 | 200 | History found |
 | 201 | Booked, with `Location: /api/bookings/{id}`. A retry gets the same 201 back |
-| 400 | Missing key, invalid field, check-out not after check-in, or too many guests |
+| 400 | Missing, blank or over-long key, invalid field, check-out not after check-in, or too many guests |
 | 404 | Unknown cabin or booking |
 | 409 | Dates overlap a booking: the guest picks other dates |
 | 422 | Key reused for a different request: a bug in the app |
@@ -81,6 +83,9 @@ flowchart TD
 - **One lock in the service** covers the key check, date check and save. `ConcurrentHashMap`
   makes each get and put safe, but not the gap between "check" and "save". Without the lock,
   two requests at the same moment could both see free dates and both book.
+- **Why not `putIfAbsent` on the key store?** It would make the key claim atomic, but not the
+  overlap check. That check reads every booking in the cabin before one is saved, so it
+  needs a lock around the whole step anyway. One lock covers both.
 - **The lock lives in the service** because only the service sees all three steps as one
   rule. The repository sees single operations. The controller only handles HTTP.
 - **Keys are kept for 24 hours.** The window is set by how long a client might retry
@@ -121,8 +126,8 @@ resend their name and phone number.
   result: check-out after check-in, the overlap check (skipping the booking itself), agreed
   rates kept, and a `CHANGED` event. PUT and PATCH share one method, so the rules cannot drift
   apart.
-- **Fields that are sent must be valid:** `guests` at least 1, `guestName` and `phone` not
-  blank.
+- **Fields that are sent must be valid:** `guests` at least 1, `guestName` not blank, and
+  `phone` in the same format as a new booking.
 - **Codes:** 200 with the changed booking, 400 for an invalid field or bad dates after the
   merge, 404 for an unknown booking or cabin, 409 for an overlap. An empty patch `{}` is a
   200 that changes nothing.
@@ -210,3 +215,5 @@ endpoint shows the booked nights and each free night's price up front.
 Spring throws `MissingRequestHeaderException` before the controller runs (found in the log
 line `Resolved [...]`). The global handler maps it to a 400 in the usual `ApiError` shape,
 with `fields: {"Idempotency-Key": "is required"}`. A blank key is a 400 from the service.
+So is a key over 64 characters. A UUID is 36, so 64 leaves room for any sensible format while
+stopping a client from storing an unbounded string as a map key.
