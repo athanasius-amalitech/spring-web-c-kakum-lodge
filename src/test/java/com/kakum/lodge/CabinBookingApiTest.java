@@ -127,6 +127,41 @@ class CabinBookingApiTest {
     }
 
     @Test
+    void aKeyOfSixtyFourCharactersIsAccepted() throws Exception {
+        book(2, "k".repeat(64), FREE_DATES).andExpect(status().isCreated());
+    }
+
+    @Test
+    void aKeyLongerThanSixtyFourCharactersIsABadRequest() throws Exception {
+        book(2, "k".repeat(65), FREE_DATES)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Idempotency-Key must be at most 64 characters"));
+
+        bookingsInCabin(2).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void aPhoneThatIsNotANumberIsABadRequest() throws Exception {
+        book(2, "key-1", """
+                {"checkIn":"2027-02-01","checkOut":"2027-02-03","guests":2,
+                 "guestName":"Ama Mensah","phone":"<script>alert(1)</script>"}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.phone")
+                        .value("must be 7 to 20 digits or spaces, with an optional +"));
+    }
+
+    @Test
+    void aPhoneWithACountryCodeAndSpacesIsAccepted() throws Exception {
+        book(2, "key-1", """
+                {"checkIn":"2027-02-01","checkOut":"2027-02-03","guests":2,
+                 "guestName":"Ama Mensah","phone":"+233 24 111 2233"}
+                """)
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void anUnknownCabinIsNotFound() throws Exception {
         book(99, "key-1", FREE_DATES).andExpect(status().isNotFound());
     }
@@ -184,7 +219,8 @@ class CabinBookingApiTest {
             });
         }
         try (ExecutorService pool = Executors.newFixedThreadPool(count)) {
-            List<Future<MockHttpServletResponse>> futures = calls.stream().map(pool::submit).toList();
+            List<Future<MockHttpServletResponse>> futures =
+                    calls.stream().map(pool::submit).toList();
             start.countDown();
             List<MockHttpServletResponse> responses = new ArrayList<>();
             for (Future<MockHttpServletResponse> f : futures) {

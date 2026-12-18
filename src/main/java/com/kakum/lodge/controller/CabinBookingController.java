@@ -40,8 +40,8 @@ public class CabinBookingController {
             description = "Booked, or a retry of a booking already made",
             headers = @Header(name = "Location", description = "/api/bookings/{id}"),
             content = @Content(schema = @Schema(implementation = BookingResponse.class)))
-    @ApiResponse(responseCode = "400", description = "Missing or blank key, invalid field, "
-            + "check-out not after check-in, or more guests than the cabin sleeps")
+    @ApiResponse(responseCode = "400", description = "Missing, blank or over-long key, "
+            + "invalid field, check-out not after check-in, or more guests than the cabin sleeps")
     @ApiResponse(responseCode = "404", description = "Unknown cabin")
     @ApiResponse(responseCode = "409", description = "The dates overlap another booking; "
             + "the key is not used up")
@@ -49,8 +49,10 @@ public class CabinBookingController {
             + "different request")
     @PostMapping
     public ResponseEntity<BookingResponse> book(@PathVariable Long cabinId,
-            @Parameter(description = "A UUID the client makes once per booking attempt",
-                    example = "6f1c2a9e-4b7d-4e0a-9c3f-2d8b1a7e5c40")
+            @Parameter(description = "A UUID the client makes once per booking attempt. "
+                    + "At most 64 characters.",
+                    example = "6f1c2a9e-4b7d-4e0a-9c3f-2d8b1a7e5c40",
+                    schema = @Schema(maxLength = 64))
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody BookCabinRequest request) {
         BookingResponse booked = service.book(cabinId, idempotencyKey, request);

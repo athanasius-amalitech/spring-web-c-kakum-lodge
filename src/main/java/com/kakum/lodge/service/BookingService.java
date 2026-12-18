@@ -34,12 +34,17 @@ import static java.util.Objects.requireNonNullElse;
 @Service
 public class BookingService {
 
+    static final int MAX_IDEMPOTENCY_KEY_LENGTH = 64;
+
     private final BookingRepository bookings;
     private final CabinRepository cabins;
     private final IdempotencyKeyRepository idempotencyKeys;
     private final BookingEventRepository events;
     private final StayPricer pricer;
     private final Clock clock;
+    // Every write runs under this one lock. A booking is only safe if the key check, the overlap
+    // check and the save happen as one step. Making each store atomic on its own is not enough,
+    // because the overlap check reads many bookings before one is saved.
     private final Object bookingLock = new Object();
 
     public BookingService(BookingRepository bookings, CabinRepository cabins,
@@ -70,9 +75,7 @@ public class BookingService {
     }
 
     public BookingResponse book(Long cabinId, String idempotencyKey, BookCabinRequest request) {
-        if (idempotencyKey.isBlank()) {
-            throw new BadRequestException("Idempotency-Key must not be blank");
-        }
+        checkIdempotencyKey(idempotencyKey);
         String fingerprint = RequestFingerprint.of(cabinId, request);
 
         synchronized (bookingLock) {
@@ -158,6 +161,16 @@ public class BookingService {
 
     private void record(BookingEventType type, Booking snapshot) {
         events.append(new BookingEvent(type, clock.instant(), snapshot));
+    }
+
+    private static void checkIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey.isBlank()) {
+            throw new BadRequestException("Idempotency-Key must not be blank");
+        }
+        if (idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
+            throw new BadRequestException("Idempotency-Key must be at most "
+                    + MAX_IDEMPOTENCY_KEY_LENGTH + " characters");
+        }
     }
 
     private BookingResponse replay(IdempotencyRecord previous, String fingerprint) {

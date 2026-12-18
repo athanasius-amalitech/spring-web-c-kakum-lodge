@@ -98,7 +98,8 @@ class BookingPatchApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.guests").exists())
                 .andExpect(jsonPath("$.fields.guestName").value("must not be blank"))
-                .andExpect(jsonPath("$.fields.phone").value("must not be blank"));
+                .andExpect(jsonPath("$.fields.phone")
+                        .value("must be 7 to 20 digits or spaces, with an optional +"));
     }
 
     @Test

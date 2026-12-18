@@ -12,10 +12,8 @@ public record PatchBookingRequest(
         LocalDate checkIn,
         LocalDate checkOut,
         @Min(1) Integer guests,
-        @Pattern(regexp = PatchBookingRequest.HAS_TEXT, message = "must not be blank")
+        @Pattern(regexp = InputPatterns.HAS_TEXT, message = "must not be blank")
         String guestName,
-        @Pattern(regexp = PatchBookingRequest.HAS_TEXT, message = "must not be blank")
+        @Pattern(regexp = InputPatterns.PHONE, message = InputPatterns.PHONE_MESSAGE)
         String phone) {
-
-    static final String HAS_TEXT = "(?s).*\\S.*";
 }
