@@ -35,7 +35,7 @@ public class BookingRepository {
     public Booking save(Booking b) {
         Long id = b.getId() != null ? b.getId() : sequence.incrementAndGet();
         Booking saved = new Booking(id, b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone());
+                b.getGuests(), b.getGuestName(), b.getPhone(), b.getRates());
         store.put(id, saved);
         return saved;
     }

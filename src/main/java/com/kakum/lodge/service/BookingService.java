@@ -4,6 +4,7 @@ import com.kakum.lodge.dto.BookCabinRequest;
 import com.kakum.lodge.dto.BookingEventResponse;
 import com.kakum.lodge.dto.BookingRequest;
 import com.kakum.lodge.dto.BookingResponse;
+import com.kakum.lodge.dto.PriceResponse;
 import com.kakum.lodge.exception.BadRequestException;
 import com.kakum.lodge.exception.BookingOverlapException;
 import com.kakum.lodge.exception.IdempotencyKeyReusedException;
@@ -13,6 +14,7 @@ import com.kakum.lodge.model.BookingEvent;
 import com.kakum.lodge.model.BookingEventType;
 import com.kakum.lodge.model.Cabin;
 import com.kakum.lodge.model.IdempotencyRecord;
+import com.kakum.lodge.model.NightlyRate;
 import com.kakum.lodge.repository.BookingEventRepository;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
@@ -33,16 +35,18 @@ public class BookingService {
     private final CabinRepository cabins;
     private final IdempotencyKeyRepository idempotencyKeys;
     private final BookingEventRepository events;
+    private final StayPricer pricer;
     private final Clock clock;
     private final Object bookingLock = new Object();
 
     public BookingService(BookingRepository bookings, CabinRepository cabins,
             IdempotencyKeyRepository idempotencyKeys, BookingEventRepository events,
-            Clock clock) {
+            StayPricer pricer, Clock clock) {
         this.bookings = bookings;
         this.cabins = cabins;
         this.idempotencyKeys = idempotencyKeys;
         this.events = events;
+        this.pricer = pricer;
         this.clock = clock;
     }
 
@@ -83,11 +87,14 @@ public class BookingService {
 
     public BookingResponse update(Long id, BookingRequest r) {
         synchronized (bookingLock) {
-            find(id);
-            checkRequest(r);
+            Booking existing = find(id);
+            Cabin cabin = findCabin(r.cabinId());
+            checkDates(r);
             checkBookingOverlap(id, r);
+            List<NightlyRate> rates = pricer.price(cabin, r.checkIn(), r.checkOut(),
+                    agreedRatesKeptBy(existing, r));
             Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
-                    r.guests(), r.guestName(), r.phone()));
+                    r.guests(), r.guestName(), r.phone(), rates));
             record(BookingEventType.CHANGED, saved);
             return toResponse(saved);
         }
@@ -110,12 +117,18 @@ public class BookingService {
     }
 
     private Booking insert(BookingRequest r) {
-        checkRequest(r);
+        Cabin cabin = findCabin(r.cabinId());
+        checkDates(r);
         checkBookingOverlap(null, r);
+        List<NightlyRate> rates = pricer.price(cabin, r.checkIn(), r.checkOut(), List.of());
         Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
-                r.guests(), r.guestName(), r.phone()));
+                r.guests(), r.guestName(), r.phone(), rates));
         record(BookingEventType.CREATED, saved);
         return saved;
+    }
+
+    private static List<NightlyRate> agreedRatesKeptBy(Booking existing, BookingRequest r) {
+        return existing.getCabinId().equals(r.cabinId()) ? existing.getRates() : List.of();
     }
 
     private void record(BookingEventType type, Booking snapshot) {
@@ -131,18 +144,19 @@ public class BookingService {
     }
 
     private void checkCapacity(Long cabinId, int guests) {
-        Cabin cabin = cabins.findById(cabinId)
-                .orElseThrow(() -> new NotFoundException("Cabin " + cabinId + " not found"));
+        Cabin cabin = findCabin(cabinId);
         if (guests > cabin.getSleeps()) {
             throw new BadRequestException("Cabin " + cabinId + " sleeps " + cabin.getSleeps()
                     + ", not " + guests);
         }
     }
 
-    private void checkRequest(BookingRequest r) {
-        if (!cabins.existsById(r.cabinId())) {
-            throw new NotFoundException("Cabin " + r.cabinId() + " not found");
-        }
+    private Cabin findCabin(Long cabinId) {
+        return cabins.findById(cabinId)
+                .orElseThrow(() -> new NotFoundException("Cabin " + cabinId + " not found"));
+    }
+
+    private void checkDates(BookingRequest r) {
         if (!r.checkOut().isAfter(r.checkIn())) {
             throw new BadRequestException("Check-out must be after check-in");
         }
@@ -179,6 +193,16 @@ public class BookingService {
 
     static BookingResponse toResponse(Booking b) {
         return new BookingResponse(b.getId(), b.getCabinId(), b.getCheckIn(), b.getCheckOut(),
-                b.getGuests(), b.getGuestName(), b.getPhone());
+                b.getGuests(), b.getGuestName(), b.getPhone(), toPriceResponse(b));
+    }
+
+    private static PriceResponse toPriceResponse(Booking b) {
+        if (!b.isPriced()) {
+            return null;
+        }
+        List<PriceResponse.Night> nights = b.getRates().stream()
+                .map(r -> new PriceResponse.Night(r.night(), r.rate()))
+                .toList();
+        return new PriceResponse(nights, b.total());
     }
 }
