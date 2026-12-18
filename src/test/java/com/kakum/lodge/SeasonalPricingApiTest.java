@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,5 +56,14 @@ class SeasonalPricingApiTest {
                 .andExpect(jsonPath("$.price.nights[0].rate").value(900.0))
                 .andExpect(jsonPath("$.price.nights[1].rate").value(1500.0))
                 .andExpect(jsonPath("$.price.total").value(2400.0));
+    }
+
+    @Test
+    void theCalendarShowsSeasonalRates() throws Exception {
+        mockMvc.perform(get("/api/cabins/2/availability")
+                        .param("from", "2027-11-30")
+                        .param("to", "2027-12-02"))
+                .andExpect(jsonPath("$.nights[0].rate").value(900.0))
+                .andExpect(jsonPath("$.nights[1].rate").value(1500.0));
     }
 }
