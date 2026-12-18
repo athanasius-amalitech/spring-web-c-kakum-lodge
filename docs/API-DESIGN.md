@@ -1,0 +1,151 @@
+# Kakum Lodge: Book a Cabin API Design
+
+**Status:** $\color{darkgoldenrod}\textsf{Draft}$ Nothing is built yet.
+
+## The problem
+
+- **Retries create duplicates:** a reply gets lost, the app resends, and the API books twice.
+- **Overlaps are accepted:** nothing stops two bookings of one cabin on the same dates.
+
+## Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/cabins/{cabinId}/bookings` | Book a cabin. Requires an `Idempotency-Key` header |
+| GET | `/api/bookings/{id}/history` | Every event for a booking, even after it is cancelled |
+
+- **Request:** `checkIn`, `checkOut`, `guests`, `guestName`, `phone`. The cabin comes from the path.
+- **Response:** today's booking fields plus `status` and `price` (each night's rate and the total).
+- **Existing endpoints keep their paths, bodies and codes,** with one deliberate change: the
+  old POST and PUT now refuse overlapping dates with a 409 (see below).
+
+## Status codes
+
+| Code | When |
+|---|---|
+| 200 | History found |
+| 201 | Booked, with `Location: /api/bookings/{id}`. A retry gets the same 201 back |
+| 400 | Missing key, invalid field, check-out not after check-in, or too many guests |
+| 404 | Unknown cabin or booking |
+| 409 | Dates overlap a booking: the guest picks other dates |
+| 422 | Key reused for a different request: a bug in the app |
+
+Every error uses the existing `ApiError` body.
+
+- **Why 422, not 409:** 409 tells the app "these dates are taken, pick others", which would be
+  false. The body is valid, so it is not a 400 either. The IETF draft for the
+  `Idempotency-Key` header also uses 422 for this case.
+
+## Preventing duplicates
+
+The request body alone cannot tell a retry from a new booking: both look the same. Only the
+client knows it is retrying, so the client names the attempt. The app generates an idempotency
+key (a UUID) per booking attempt and sends the same key on every retry.
+
+The server stores `key → (request, bookingId)` for each key that produced a booking. The
+stored request tells a true retry (same request) from an app bug (different request). The
+booking id rebuilds the original 201 and its `Location` header.
+
+```mermaid
+flowchart TD
+  A["POST with key"] --> B{"Key seen before?"}
+  B -- "yes, same request" --> C["201, original response"]:::good
+  B -- "yes, different request" --> D["422"]:::bad
+  B -- no --> G{"Dates free?"}
+  G -- no --> H["409, key not saved"]:::bad
+  G -- yes --> I["Save booking, history and key"]:::good
+  I --> J["201"]:::good
+  classDef bad fill:#ffebe9,stroke:#cf222e,color:#24292f
+  classDef good fill:#dafbe1,stroke:#1a7f37,color:#24292f
+```
+
+- **Key first:** otherwise a retry would clash with its own booking and get a 409.
+- **Only a success saves its key.** If a 409 saved the key, the guest's next try with new
+  dates would get a 422 and be stuck.
+- **One lock in the service** covers the key check, date check and save. `ConcurrentHashMap`
+  makes each get and put safe, but not the gap between "check" and "save". Without the lock,
+  two requests at the same moment could both see free dates and both book.
+- **The lock lives in the service** because only the service sees all three steps as one
+  rule. The repository sees single operations; the controller only handles HTTP.
+- **Keys are kept for 24 hours.** The window is set by how long a client might retry
+  (seconds to minutes, or longer if a phone goes offline), not by the stay's dates.
+- **A retry after 24 hours** is treated as a new request. Its own booking still holds the
+  dates, so it gets a 409, not a second booking. The overlap check is the safety net: past
+  the window the answer can mislead, but a duplicate is still impossible.
+- **Trade-off:** the lock works on one server only. The data is in memory too, so the app
+  runs as one instance anyway. Several servers would need a shared database, with a unique
+  constraint on the key.
+
+## Overlap rule
+
+Two stays clash when `existing.checkIn < new.checkOut` and `new.checkIn < existing.checkOut`.
+Checking in on the day another guest checks out is fine: the strict `<` allows it. With `<=`,
+every cabin would lose a night between guests.
+
+- **Assumption:** bookings are by night, with a fixed checkout and check-in time. So dates
+  are enough, and times are a lodge policy, not data.
+- **An update skips itself:** when PUT moves a booking, the check ignores that booking's own
+  dates. Otherwise it would clash with itself.
+- **The old POST and PUT get the check too.** Double booking is the bug the manager wants
+  fixed, and it was never valid behaviour, so this is a bug fix, not a breaking change. The
+  409 uses the same `ApiError` body the front desk already reads for 400 and 404. The
+  existing tests still pass: they book cabin 3 in January 2027, and the seeded bookings are
+  cabins 1 and 2 in December 2026.
+
+## History
+
+- **An append-only log, kept apart from bookings:** events are only ever added, never changed
+  or removed. Deleting a booking adds a `CANCELLED` event; earlier events stay.
+- **Each event is `CREATED`, `CHANGED` or `CANCELLED`, with a timestamp and a full snapshot**
+  of the booking, price included. A snapshot stands alone, so a dispute ("I booked 3 nights,
+  you charged me for 4") is settled by reading events, not replaying them. The cost is some
+  repeated data, which is small here.
+- **The old POST, PUT and DELETE write to it too,** with no change to their responses.
+
+## Ready for seasonal pricing
+
+- **A `PricingPolicy` prices each night,** for example `rateFor(cabin, night)`. It is
+  injected into `BookingService` through the constructor. Today it returns the cabin's flat
+  rate. Seasonal pricing is a new class, with no change to booking code (open/closed).
+- **Per night, not per stay,** because a season can change mid-stay (30 Nov to 3 Dec).
+- **Why an interface with one class is not over-engineering:** YAGNI is about guessed needs.
+  The manager has said seasonal pricing is coming, so this need is stated, not guessed.
+- **Each night's rate is saved with the booking.** The price is what was agreed on the day,
+  so new rates never change old bookings.
+- **Limit:** a per-night policy cannot express stay-level deals such as "7 nights for the
+  price of 6". Those would need a change to the interface.
+
+## Improvement: availability calendar
+
+Today a guest only learns a cabin is taken by trying to book it and getting a 409. This
+endpoint shows the booked nights and each free night's price up front.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/cabins/{cabinId}/availability?from=&to=` | Each night in the range: free or booked, and the rate if free |
+
+```json
+{
+  "cabinId": 2,
+  "nights": [
+    { "date": "2026-12-19", "available": true, "rate": 900.00 },
+    { "date": "2026-12-20", "available": false }
+  ]
+}
+```
+
+- **Fewer failed bookings:** the app or front desk shows a calendar, so guests pick dates
+  that work and see the cost before committing.
+- **Protects guest privacy:** today the only way to check is `GET /api/bookings?cabinId=`,
+  which returns other guests' names and phone numbers. A booked night here says only
+  `"available": false`.
+- **Rates come from the `PricingPolicy`,** so seasonal rates appear with no extra work.
+- **Codes:** 200, 404 for an unknown cabin, 400 if `to` is not after `from` or the range is
+  over 90 days.
+- **Trade-off:** it is a snapshot, so someone can book in between. The 409 stays as the real
+  guarantee: the calendar only makes it rare.
+
+## Open questions
+
+- **What body does a missing `Idempotency-Key` get?** The global handler does not catch
+  Spring's missing-header exception yet, so the 400 may not use `ApiError`.
