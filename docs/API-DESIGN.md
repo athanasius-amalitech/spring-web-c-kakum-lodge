@@ -51,11 +51,11 @@ a booking.
   joined in a fixed order. One comparison tells a true retry (same hash) from an app bug
   (different hash). It hashes the parsed request, not the raw JSON, so a retry with fields in
   another order or other spacing still matches. It lists fields explicitly rather than using
-  `toString()`, so a later change to logging cannot quietly drop a field from the check.
+  `toString()`, so a later change to logging cannot drop a field from the check unnoticed.
 - **The booking snapshot** replays the original 201 and its `Location`, even if the booking
   was changed since.
 - **Limit:** a `|` inside a name could in theory make two requests hash alike. Accepted for a
-  lodge; prefixing each field with its length would remove it.
+  lodge. Prefixing each field with its length would remove it.
 
 ```mermaid
 flowchart TD
@@ -77,7 +77,7 @@ flowchart TD
   makes each get and put safe, but not the gap between "check" and "save". Without the lock,
   two requests at the same moment could both see free dates and both book.
 - **The lock lives in the service** because only the service sees all three steps as one
-  rule. The repository sees single operations; the controller only handles HTTP.
+  rule. The repository sees single operations. The controller only handles HTTP.
 - **Keys are kept for 24 hours.** The window is set by how long a client might retry
   (seconds to minutes, or longer if a phone goes offline), not by the stay's dates.
 - **A retry after 24 hours** is treated as a new request. Its own booking still holds the
@@ -106,7 +106,7 @@ every cabin would lose a night between guests.
 ## History
 
 - **An append-only log, kept apart from bookings:** events are only ever added, never changed
-  or removed. Deleting a booking adds a `CANCELLED` event; earlier events stay.
+  or removed. Deleting a booking adds a `CANCELLED` event. Earlier events stay.
 - **Each event is `CREATED`, `CHANGED` or `CANCELLED`, with a timestamp and a full snapshot**
   of the booking, price included. A snapshot stands alone, so a dispute ("I booked 3 nights,
   you charged me for 4") is settled by reading events, not replaying them. The cost is some
