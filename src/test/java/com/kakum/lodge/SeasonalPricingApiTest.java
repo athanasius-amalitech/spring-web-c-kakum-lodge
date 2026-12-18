@@ -63,7 +63,13 @@ class SeasonalPricingApiTest {
         mockMvc.perform(get("/api/cabins/2/availability")
                         .param("from", "2027-11-30")
                         .param("to", "2027-12-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nights.length()").value(2))
+                .andExpect(jsonPath("$.nights[0].date").value("2027-11-30"))
+                .andExpect(jsonPath("$.nights[0].available").value(true))
                 .andExpect(jsonPath("$.nights[0].rate").value(900.0))
+                .andExpect(jsonPath("$.nights[1].date").value("2027-12-01"))
+                .andExpect(jsonPath("$.nights[1].available").value(true))
                 .andExpect(jsonPath("$.nights[1].rate").value(1500.0));
     }
 }
