@@ -1,6 +1,7 @@
 package com.kakum.lodge.service;
 
 import com.kakum.lodge.dto.BookCabinRequest;
+import com.kakum.lodge.dto.BookingEventResponse;
 import com.kakum.lodge.dto.BookingRequest;
 import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.exception.BadRequestException;
@@ -8,12 +9,16 @@ import com.kakum.lodge.exception.BookingOverlapException;
 import com.kakum.lodge.exception.IdempotencyKeyReusedException;
 import com.kakum.lodge.exception.NotFoundException;
 import com.kakum.lodge.model.Booking;
+import com.kakum.lodge.model.BookingEvent;
+import com.kakum.lodge.model.BookingEventType;
 import com.kakum.lodge.model.Cabin;
 import com.kakum.lodge.model.IdempotencyRecord;
+import com.kakum.lodge.repository.BookingEventRepository;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
 import com.kakum.lodge.repository.IdempotencyKeyRepository;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -27,13 +32,18 @@ public class BookingService {
     private final BookingRepository bookings;
     private final CabinRepository cabins;
     private final IdempotencyKeyRepository idempotencyKeys;
+    private final BookingEventRepository events;
+    private final Clock clock;
     private final Object bookingLock = new Object();
 
     public BookingService(BookingRepository bookings, CabinRepository cabins,
-            IdempotencyKeyRepository idempotencyKeys) {
+            IdempotencyKeyRepository idempotencyKeys, BookingEventRepository events,
+            Clock clock) {
         this.bookings = bookings;
         this.cabins = cabins;
         this.idempotencyKeys = idempotencyKeys;
+        this.events = events;
+        this.clock = clock;
     }
 
     public List<BookingResponse> list(Long cabinId) {
@@ -78,20 +88,38 @@ public class BookingService {
             checkBookingOverlap(id, r);
             Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
                     r.guests(), r.guestName(), r.phone()));
+            record(BookingEventType.CHANGED, saved);
             return toResponse(saved);
         }
     }
 
     public void delete(Long id) {
-        find(id);
-        bookings.deleteById(id);
+        synchronized (bookingLock) {
+            Booking cancelled = find(id);
+            bookings.deleteById(id);
+            record(BookingEventType.CANCELLED, cancelled);
+        }
+    }
+
+    public List<BookingEventResponse> history(Long id) {
+        List<BookingEvent> found = events.findByBookingId(id);
+        if (found.isEmpty() && bookings.findById(id).isEmpty()) {
+            throw new NotFoundException("Booking " + id + " not found");
+        }
+        return found.stream().map(BookingService::toEventResponse).toList();
     }
 
     private Booking insert(BookingRequest r) {
         checkRequest(r);
         checkBookingOverlap(null, r);
-        return bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
+        Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
+        record(BookingEventType.CREATED, saved);
+        return saved;
+    }
+
+    private void record(BookingEventType type, Booking snapshot) {
+        events.append(new BookingEvent(type, clock.instant(), snapshot));
     }
 
     private BookingResponse replay(IdempotencyRecord previous, String fingerprint) {
@@ -143,6 +171,10 @@ public class BookingService {
     private Booking find(Long id) {
         return bookings.findById(id)
                 .orElseThrow(() -> new NotFoundException("Booking " + id + " not found"));
+    }
+
+    private static BookingEventResponse toEventResponse(BookingEvent e) {
+        return new BookingEventResponse(e.type(), e.occurredAt(), toResponse(e.snapshot()));
     }
 
     static BookingResponse toResponse(Booking b) {
