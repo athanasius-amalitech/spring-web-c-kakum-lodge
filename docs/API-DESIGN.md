@@ -1,6 +1,6 @@
 # Kakum Lodge: Book a Cabin API Design
 
-**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking, history, pricing and the availability calendar are built.
+**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking, history, pricing, the availability calendar and partial updates are built.
 
 ## The problem
 
@@ -13,6 +13,7 @@
 |---|---|---|
 | POST | `/api/cabins/{cabinId}/bookings` | Book a cabin. Requires an `Idempotency-Key` header |
 | GET | `/api/bookings/{id}/history` | Every event for a booking, even after it is cancelled |
+| PATCH | `/api/bookings/{id}` | Change only some fields of a booking |
 
 - **Request:** `checkIn`, `checkOut`, `guests`, `guestName`, `phone`. The cabin comes from the path.
 - **Response:** today's booking fields plus `price`: each night's rate and the total. Adding a
@@ -102,6 +103,25 @@ every cabin would lose a night between guests.
   409 uses the same `ApiError` body the front desk already reads for 400 and 404. The
   existing tests still pass: they book cabin 3 in January 2027, and the seeded bookings are
   cabins 1 and 2 in December 2026.
+
+## Partial updates (PATCH)
+
+PUT needs the whole booking in the body. A guest who only wants new dates should not have to
+resend their name and phone number.
+
+- **`PATCH /api/bookings/{id}` takes only the fields to change,** as a JSON merge patch
+  (RFC 7396). It accepts `application/merge-patch+json` and `application/json`.
+- **A field left out, or sent as `null`, keeps its value.** Every booking field is required,
+  so `null` cannot mean "remove" here.
+- **The patch is merged onto the booking first, then the same rules as PUT run** on the
+  result: check-out after check-in, the overlap check (skipping the booking itself), agreed
+  rates kept, and a `CHANGED` event. PUT and PATCH share one method, so the rules cannot drift
+  apart.
+- **Fields that are sent must be valid:** `guests` at least 1, `guestName` and `phone` not
+  blank.
+- **Codes:** 200 with the changed booking, 400 for an invalid field or bad dates after the
+  merge, 404 for an unknown booking or cabin, 409 for an overlap. An empty patch `{}` is a
+  200 that changes nothing.
 
 ## History
 

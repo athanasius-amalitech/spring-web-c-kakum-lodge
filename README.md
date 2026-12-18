@@ -22,7 +22,7 @@ Needs JDK 21 and Maven.
 
 ```bash
 mvn spring-boot:run      # starts the API on http://localhost:8080
-mvn test                 # runs all 77 tests
+mvn test                 # runs all 92 tests
 ```
 
 Data is kept in memory, so a restart resets it to the seeded cabins and bookings.
@@ -34,6 +34,7 @@ Data is kept in memory, so a restart resets it to the seeded cabins and bookings
 | POST | `/api/cabins/{cabinId}/bookings` | Book a cabin. Needs an `Idempotency-Key` header, so a retry is safe |
 | GET | `/api/bookings/{id}/history` | Every event for a booking, even after it is cancelled |
 | GET | `/api/cabins/{cabinId}/availability?from=&to=` | Free and booked nights, with the rate of each free night |
+| PATCH | `/api/bookings/{id}` | Change only some fields of a booking, such as the dates |
 
 ### Book a cabin
 

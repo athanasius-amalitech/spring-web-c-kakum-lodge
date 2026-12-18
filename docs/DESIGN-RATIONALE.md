@@ -65,7 +65,7 @@ Each step is there for a reason:
 | Code | Used for | Why this code |
 | --- | --- | --- |
 | 201 | A booking was made, or a retry of one | A new resource exists. `Location` points to where it can be fetched, `/api/bookings/{id}`, not where it was created |
-| 200 | Reads, history, the calendar and PUT | Nothing new was created |
+| 200 | Reads, history, the calendar, PUT and PATCH | Nothing new was created |
 | 204 | DELETE | Done, with nothing to return |
 | 400 | Missing key, invalid field, bad dates, too many guests | The request itself is wrong. `fields` names the bad field where there is one |
 | 404 | Unknown cabin or booking | The resource in the path does not exist |
@@ -96,7 +96,20 @@ needs you guess at. This need was stated by the business.
 **Limit:** a per-night policy cannot express a stay-level deal such as "7 nights for the price
 of 6". That would need a change to the interface.
 
-## 4. Booking history
+## 4. Partial updates
+
+PUT replaces the whole booking, so a guest moving their dates had to resend every field.
+`PATCH /api/bookings/{id}` takes only the fields that change.
+
+- **JSON merge patch (RFC 7396)** was chosen over JSON Patch (RFC 6902). A merge patch is a
+  plain object such as `{"checkOut":"2027-02-04"}`. It is easy for any client to build. JSON
+  Patch is a list of operations, which this booking does not need.
+- **Merge first, then validate the result.** A patch that sends only `checkOut` is checked
+  against the booking's current `checkIn`.
+- **PUT and PATCH share one method in the service,** so the overlap check, pricing and history
+  apply to both in the same way.
+
+## 5. Booking history
 
 The manager wants a disputed stay to be rebuilt at any time. Each change to a booking adds a
 `CREATED`, `CHANGED` or `CANCELLED` event to a separate log that is only ever added to. Each
@@ -106,7 +119,7 @@ by reading the events, with no replaying.
 The log has no update or delete method, so nothing can remove history. Events are written
 inside the booking lock, so their order is the order the changes happened.
 
-## 5. Improvement: availability calendar
+## 6. Improvement: availability calendar
 
 `GET /api/cabins/{cabinId}/availability?from=&to=` lists each night as free or booked, with
 the rate of each free night.

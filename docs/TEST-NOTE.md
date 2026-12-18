@@ -1,6 +1,6 @@
 # Test note
 
-There are 77 tests and all of them pass. The 14 original tests are unchanged and still pass.
+There are 92 tests and all of them pass. The 14 original tests are unchanged and still pass.
 Run them with `mvn test`.
 
 Most tests call the API through MockMvc, so each one checks a status code and a body the way
@@ -17,10 +17,11 @@ so each one starts from the seeded data and no test depends on another.
 | Fingerprint | `RequestFingerprintTest` | 2 | The same data gives the same hash, and every field changes it |
 | Key expiry | `IdempotencyKeyRepositoryTest` | 2 | A key is kept for 24 hours and forgotten after |
 | History | `BookingHistoryApiTest` | 8 | Each action records the right event, history survives cancellation, and a refused request or a retry records nothing |
+| Partial updates | `BookingPatchApiTest` | 14 | Only the fields sent change, null and empty patches keep values, and PATCH follows the same date, overlap, pricing and history rules as PUT |
 | Pricing | `PricingApiTest`, `StayPricerTest` | 10 | Per-night prices, agreed rates kept after a rate change, and repricing on a cabin move |
 | Seasonal pricing | `SeasonalPricingApiTest` | 2 | A new `PricingPolicy` changes prices with no booking code changed |
 | Availability calendar | `AvailabilityApiTest` | 11 | Booked and free nights, no guest details, the 90-night limit, and every error path |
-| OpenAPI spec | `OpenApiSpecTest` | 5 | The spec lists every outcome of the new endpoint, and every error uses `ApiError` |
+| OpenAPI spec | `OpenApiSpecTest` | 6 | The spec lists every outcome of the retry-safe booking, documents PATCH, and every error uses `ApiError` |
 
 ### The retry-safety tests
 
@@ -46,5 +47,6 @@ They failed every time.
   there is none.
 - **Key expiry over HTTP.** Expiry is tested on the key store with a controlled clock, not
   through the API.
-- **Retries of PUT and DELETE.** These have no idempotency key. A retried PUT leaves the same
-  booking but adds a second `CHANGED` event to its history. A retried DELETE gets a 404.
+- **Retries of PUT, PATCH and DELETE.** These have no idempotency key. A retried PUT or PATCH
+  leaves the same booking but adds a second `CHANGED` event to its history. A retried DELETE
+  gets a 404.
