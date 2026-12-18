@@ -1,6 +1,7 @@
 package com.kakum.lodge.web;
 
 import com.kakum.lodge.exception.BadRequestException;
+import com.kakum.lodge.exception.BookingOverlapException;
 import com.kakum.lodge.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +33,11 @@ public class GlobalExceptionHandler {
         Map<String, String> fields = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(f -> fields.put(f.getField(), f.getDefaultMessage()));
         return build(HttpStatus.BAD_REQUEST, "Invalid request", fields);
+    }
+
+    @ExceptionHandler(BookingOverlapException.class)
+    public ResponseEntity<ApiError> overlap(BookingOverlapException ex) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, Map<String, String> fields) {

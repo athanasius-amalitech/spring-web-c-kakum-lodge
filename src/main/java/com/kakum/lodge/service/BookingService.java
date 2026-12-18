@@ -3,11 +3,16 @@ package com.kakum.lodge.service;
 import com.kakum.lodge.dto.BookingRequest;
 import com.kakum.lodge.dto.BookingResponse;
 import com.kakum.lodge.exception.BadRequestException;
+import com.kakum.lodge.exception.BookingOverlapException;
 import com.kakum.lodge.exception.NotFoundException;
 import com.kakum.lodge.model.Booking;
 import com.kakum.lodge.repository.BookingRepository;
 import com.kakum.lodge.repository.CabinRepository;
+
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+
 import org.springframework.stereotype.Service;
 
 @Service
@@ -33,6 +38,7 @@ public class BookingService {
 
     public BookingResponse create(BookingRequest r) {
         checkRequest(r);
+        checkBookingOverlap(null, r);
         Booking saved = bookings.save(new Booking(null, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
         return toResponse(saved);
@@ -41,6 +47,7 @@ public class BookingService {
     public BookingResponse update(Long id, BookingRequest r) {
         find(id);
         checkRequest(r);
+        checkBookingOverlap(id, r);
         Booking saved = bookings.save(new Booking(id, r.cabinId(), r.checkIn(), r.checkOut(),
                 r.guests(), r.guestName(), r.phone()));
         return toResponse(saved);
@@ -57,6 +64,26 @@ public class BookingService {
         }
         if (!r.checkOut().isAfter(r.checkIn())) {
             throw new BadRequestException("Check-out must be after check-in");
+        }
+    }
+
+    private boolean isDateOverlap(LocalDate existingCheckIn,
+            LocalDate existingCheckOut, LocalDate newCheckIn, LocalDate newCheckOut) {
+        return existingCheckIn.isBefore(newCheckOut) && newCheckIn.isBefore(existingCheckOut);
+    }
+
+    private void checkBookingOverlap(Long bookingId, BookingRequest request) {
+        List<Booking> cabinBookings = bookings.findByCabinId(request.cabinId());
+
+        boolean clashes = cabinBookings.stream()
+                .filter(b -> !Objects.equals(b.getId(), bookingId))
+                .anyMatch(b -> isDateOverlap(b.getCheckIn(), b.getCheckOut(),
+                        request.checkIn(), request.checkOut()));
+
+        if (clashes) {
+            throw new BookingOverlapException("Cabin " + request.cabinId()
+                    + " is already booked for some nights between " + request.checkIn()
+                    + " and " + request.checkOut() + ". Choose other dates.");
         }
     }
 
