@@ -50,6 +50,16 @@ class OpenApiSpecTest {
     }
 
     @Test
+    void thePatchEndpointIsDocumentedWithBothJsonMediaTypes() throws Exception {
+        String patch = "$.paths['/api/bookings/{id}'].patch";
+        spec()
+                .andExpect(jsonPath(patch + ".requestBody.content['application/json']").exists())
+                .andExpect(jsonPath(patch + ".requestBody.content['application/merge-patch+json']")
+                        .exists())
+                .andExpect(jsonPath(patch + ".responses['409']").exists());
+    }
+
+    @Test
     void createsAreDocumentedAs201AndDeletesAs204() throws Exception {
         spec()
                 .andExpect(jsonPath("$.paths['/api/bookings'].post.responses['201']").exists())
