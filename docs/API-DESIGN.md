@@ -1,6 +1,6 @@
 # Kakum Lodge: Book a Cabin API Design
 
-**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking, history and pricing are built. The calendar is not.
+**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking, history, pricing and the availability calendar are built.
 
 ## The problem
 
@@ -168,8 +168,16 @@ endpoint shows the booked nights and each free night's price up front.
   which returns other guests' names and phone numbers. A booked night here says only
   `"available": false`.
 - **Rates come from the `PricingPolicy`,** so seasonal rates appear with no extra work.
+- **`to` is exclusive,** like check-out: `from=2026-12-19&to=2026-12-25` lists six nights, and
+  a cabin's check-out day shows as free.
 - **Codes:** 200, 404 for an unknown cabin, 400 if `to` is not after `from` or the range is
-  over 90 days.
+  over 90 nights. The cap keeps a single request small.
+- **A missing or malformed date is a 400 in the usual `ApiError` shape,** with the parameter
+  named in `fields`. These handlers are global, so the old endpoints also return `ApiError`
+  for a bad parameter (for example `GET /api/bookings/abc`) instead of Spring's default body.
+  The status code is unchanged.
+- **A separate `AvailabilityService`** reads bookings and asks the `PricingPolicy` for free
+  nights. It takes no lock: it only reads.
 - **Trade-off:** it is a snapshot, so someone can book in between. The 409 stays as the real
   guarantee: the calendar only makes it rare.
 
