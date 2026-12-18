@@ -37,6 +37,31 @@ class IdempotencyKeyRepositoryTest {
         assertThat(keys.find("key-1")).isEmpty();
     }
 
+    @Test
+    void aDueSaveSweepsOutExpiredKeys() {
+        keys.save("key-1", "fp", BOOKING);
+
+        clock.advance(Duration.ofHours(25));
+        keys.save("key-2", "fp", BOOKING);
+
+        assertThat(keys.size()).isEqualTo(1);
+    }
+
+    @Test
+    void aSaveBeforeTheNextSweepIsDueLeavesExpiredKeysInPlace() {
+        keys.save("key-1", "fp", BOOKING);
+        clock.advance(Duration.ofMinutes(30));
+        keys.save("key-2", "fp", BOOKING);
+        clock.advance(Duration.ofHours(24));
+        keys.save("key-3", "fp", BOOKING);
+
+        clock.advance(Duration.ofMinutes(1));
+        keys.save("key-4", "fp", BOOKING);
+
+        assertThat(keys.find("key-2")).isEmpty();
+        assertThat(keys.size()).isEqualTo(3);
+    }
+
     private static final class MovableClock extends Clock {
         private Instant now;
 
