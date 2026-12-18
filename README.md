@@ -22,7 +22,7 @@ Needs JDK 21 and Maven.
 
 ```bash
 mvn spring-boot:run      # starts the API on http://localhost:8080
-mvn test                 # runs all 92 tests
+mvn test                 # runs all 95 tests
 ```
 
 Data is kept in memory, so a restart resets it to the seeded cabins and bookings.
@@ -77,7 +77,8 @@ and each is explained in the [design rationale](docs/DESIGN-RATIONALE.md#changes
 
 1. POST and PUT on bookings now refuse overlapping dates with a 409.
 2. Booking responses gain a `price` field.
-3. A malformed or missing parameter now returns the usual `ApiError` body.
+3. A missing or malformed parameter, or a malformed JSON body, now returns the usual
+   `ApiError` body.
 4. Every change to a booking is now recorded in its history.
 
 ## Code layout

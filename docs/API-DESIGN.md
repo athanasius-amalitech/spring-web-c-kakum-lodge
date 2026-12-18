@@ -35,6 +35,10 @@
 
 Every error uses the existing `ApiError` body.
 
+- **A malformed JSON body is a 400 in the same shape.** When Jackson can tell which field was
+  wrong, such as `"guests":"three"` or the date `2027-13-01`, `fields` names it. Broken
+  JSON syntax has no field to name, so `fields` is empty.
+
 - **Why 422, not 409:** 409 tells the app "these dates are taken, pick others", which would be
   false. The body is valid, so it is not a 400 either. The IETF draft for the
   `Idempotency-Key` header also uses 422 for this case.

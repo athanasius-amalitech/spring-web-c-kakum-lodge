@@ -1,6 +1,6 @@
 # Test note
 
-There are 92 tests and all of them pass. The 14 original tests are unchanged and still pass.
+There are 95 tests and all of them pass. The 14 original tests are unchanged and still pass.
 Run them with `mvn test`.
 
 Most tests call the API through MockMvc, so each one checks a status code and a body the way
@@ -21,6 +21,7 @@ so each one starts from the seeded data and no test depends on another.
 | Pricing | `PricingApiTest`, `StayPricerTest` | 10 | Per-night prices, agreed rates kept after a rate change, and repricing on a cabin move |
 | Seasonal pricing | `SeasonalPricingApiTest` | 2 | A new `PricingPolicy` changes prices with no booking code changed |
 | Availability calendar | `AvailabilityApiTest` | 11 | Booked and free nights, no guest details, the 90-night limit, and every error path |
+| Malformed bodies | `MalformedBodyApiTest` | 3 | A wrong type or an impossible date names the field, and broken JSON gets the usual `ApiError` body |
 | OpenAPI spec | `OpenApiSpecTest` | 6 | The spec lists every outcome of the retry-safe booking, documents PATCH, and every error uses `ApiError` |
 
 ### The retry-safety tests

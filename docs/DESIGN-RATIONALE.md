@@ -148,6 +148,8 @@ changes a path, a request body or a success code, and the 14 original tests stil
    the front desk already reads for 400 and 404.
 2. **Booking responses gain a `price` field.** Adding a field does not break a client that
    ignores fields it does not know. Bookings made before pricing existed show `"price": null`.
-3. **A missing or malformed parameter returns the usual `ApiError` body.** Before, Spring's
-   own body was returned. The status code is still 400. This makes errors consistent.
+3. **A missing or malformed parameter, or a malformed JSON body, returns the usual `ApiError`
+   body.** Before, Spring's own body was returned. The status code is still 400. Where the bad
+   field is known, `fields` names it. This makes errors consistent and gives the field-level
+   detail the brief asks for.
 4. **POST, PUT and DELETE now write to the booking history.** Their responses do not change.
