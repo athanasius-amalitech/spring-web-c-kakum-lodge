@@ -1,6 +1,6 @@
 # Kakum Lodge: Book a Cabin API Design
 
-**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking and history are built. Pricing and the calendar are not.
+**Status:** $\color{darkgoldenrod}\textsf{In progress}$ Overlap rule, idempotent booking, history and pricing are built. The calendar is not.
 
 ## The problem
 
@@ -15,7 +15,9 @@
 | GET | `/api/bookings/{id}/history` | Every event for a booking, even after it is cancelled |
 
 - **Request:** `checkIn`, `checkOut`, `guests`, `guestName`, `phone`. The cabin comes from the path.
-- **Response:** today's booking fields plus `status` and `price` (each night's rate and the total).
+- **Response:** today's booking fields plus `price`: each night's rate and the total. Adding a
+  field is backward compatible, so the old endpoints return it too. No `status` field: a
+  booking that exists is always confirmed, and a cancellation lives in its history.
 - **Existing endpoints keep their paths, bodies and codes,** with one deliberate change: the
   old POST and PUT now refuse overlapping dates with a 409 (see below).
 
@@ -122,14 +124,22 @@ every cabin would lose a night between guests.
 
 ## Ready for seasonal pricing
 
-- **A `PricingPolicy` prices each night,** for example `rateFor(cabin, night)`. It is
-  injected into `BookingService` through the constructor. Today it returns the cabin's flat
-  rate. Seasonal pricing is a new class, with no change to booking code (open/closed).
+- **A `PricingPolicy` prices each night:** `rateFor(cabin, night)`. Today
+  `FlatRatePricingPolicy` returns the cabin's rate. Seasonal pricing is a new class, with no
+  change to booking code (open/closed). `SeasonalPricingApiTest` proves it: it swaps in a
+  December peak policy and a stay from 30 Nov is priced 900 then 1500.
+- **`StayPricer` turns a stay into nights** (check-in up to, not including, check-out) and asks
+  the policy for each one. `BookingService` only asks for a stay's price.
 - **Per night, not per stay,** because a season can change mid-stay (30 Nov to 3 Dec).
 - **Why an interface with one class is not over-engineering:** YAGNI is about guessed needs.
   The manager has said seasonal pricing is coming, so this need is stated, not guessed.
 - **Each night's rate is saved with the booking.** The price is what was agreed on the day,
-  so new rates never change old bookings.
+  so new rates never change old bookings, and a retry replays the agreed price.
+- **A change keeps what was agreed:** when PUT extends a stay, nights already booked keep
+  their rate and only new nights get today's rate. Moving to another cabin reprices every
+  night, since the old rates were for a different cabin.
+- **Limit:** the seeded bookings predate pricing, so their `price` is `null`. No price is
+  invented for them.
 - **Limit:** a per-night policy cannot express stay-level deals such as "7 nights for the
   price of 6". Those would need a change to the interface.
 
